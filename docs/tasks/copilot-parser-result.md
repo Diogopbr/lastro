@@ -3,6 +3,78 @@
 Data: 10/10/2026. Worktree: `D:\Eu\Projetos\2\.worktrees\copilot`.
 Branch conferida antes e depois: `agent/copilot-lastro`. Estado inicial limpo.
 
+## Revalidacao da solicitacao em 11/10/2026
+
+Esta secao registra a execucao atual; as secoes seguintes preservam o relato
+historico da implementacao de 10/10/2026. O estado inicial limpo citado acima
+pertence somente aquela implementacao.
+
+A tarefa anexada foi lida em
+`D:\Eu\Projetos\2\docs\tasks\copilot-parser-task.md`. Todos os comandos de
+projeto desta retomada foram executados em
+`D:\Eu\Projetos\2\.worktrees\copilot`, branch `agent/copilot-lastro`.
+Nao houve acesso de escrita a Bancada, nova janela, commit, push ou deploy.
+
+As sete classes/enums do parser puro, os tres testes e as fixtures ja estavam
+presentes e rastreados no Git no inicio desta execucao. Foram lidos novamente
+AGENTS, especificacao, plano, contratos CSV/HTTP/projecoes e contratos
+TypeScript, alem do codigo e dos testes completos. A entrega existente cobre
+os requisitos da parte pura; nao foi necessario recriar scaffolds, mudar
+classes ou acrescentar logica. O unico arquivo alterado nesta retomada e este
+relatorio.
+
+Havia alteracoes nao rastreadas de conciliacao/revisao/exportacao e respectivas
+migrations, fixtures e testes, de outras tarefas. Foram preservadas. Os
+servicos de persistencia e controllers de importacao tambem ja existem, mas
+nao foram alterados nem executados nesta solicitacao.
+
+### Evidencias atuais
+
+Cada comando PHP foi precedido por:
+
+```powershell
+Set-Location 'D:\Eu\Projetos\2\.worktrees\copilot'
+. .\scripts\local-env.ps1 -Test
+```
+
+- `git branch --show-current`: `agent/copilot-lastro`.
+- `php -v`: PHP 8.5.11 NTS x64.
+- `composer show --direct`: Laravel 13.35.0, League CSV 9.28.0,
+  PHPUnit 12.5.38 e Pint 1.32.1; nenhuma dependencia instalada ou alterada.
+
+| Execucao atual | Resultado |
+| --- | --- |
+| Primeira tentativa de testes com `--no-interaction` adicional | Saida 2: PHPUnit informou `Unknown option "--no-interaction"`; nenhum teste executado |
+| Comando corrigido, sem esse argumento | 154 passed, 492 assertions, 604 ms; saida 0 |
+| Pint limitado aos dez arquivos PHP da parte pura | `passed`; saida 0, nenhuma alteracao PHP |
+| Reexecucao depois de Pint | 154 passed, 492 assertions, 465 ms; saida 0 |
+
+Comando de testes efetivamente concluido:
+
+```powershell
+php artisan test --compact --filter 'MoneyTest|CsvStructureValidatorTest|CsvImportValidatorTest'
+```
+
+Pint foi limitado explicitamente aos arquivos autorizados para nao formatar
+alteracoes de outras tarefas com `--dirty`:
+
+```powershell
+php vendor\bin\pint app\Domain\Imports\Money.php app\Domain\Imports\CsvStructureValidator.php app\Domain\Imports\CsvValidationException.php app\Domain\Imports\CsvImportValidator.php app\Domain\Imports\SourceKind.php app\Domain\Imports\ImportRow.php app\Domain\Imports\ImportPreview.php tests\Unit\MoneyTest.php tests\Unit\CsvStructureValidatorTest.php tests\Unit\CsvImportValidatorTest.php --format agent
+```
+
+Nao foi produzido um novo RED: a implementacao ja estava presente e passou
+na primeira execucao valida. A falha de argumento nao e RED de comportamento.
+Os ciclos RED/GREEN abaixo sao evidencias historicas registradas na entrega
+anterior, nao execucoes repetidas nesta retomada. Nao foram removidas classes
+nem introduzidas falhas artificiais para simular TDD.
+
+Sem bloqueio concreto para executar ou validar o escopo. `.ai/rules` e
+`SKILL.md` continuam ausentes na worktree; as skills citadas pelo plano/AGENTS
+nao estao entre as disponiveis nesta sessao. Sem alteracao de contratos,
+frontend, manifestos, routes, config ou scripts. Nenhuma cobertura percentual,
+integracao HTTP, persistencia, concorrencia ou build frontend e declarada
+como executada nesta retomada.
+
 ## Entrega e limites
 
 Implementada somente a parte pura: conversão monetária, inspeção estrutural CSV,
