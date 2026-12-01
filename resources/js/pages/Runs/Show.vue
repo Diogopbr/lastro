@@ -33,6 +33,10 @@ const selectedClassification = ref<Classification | ''>(props.filters.classifica
 const selectedReviewStatus = ref<ReviewStatus | ''>(props.filters.reviewStatus || '');
 const searchQuery = ref<string>(props.filters.search || '');
 
+// Estado reativo da execução para atualização do resumo de auditoria
+const currentRun = ref<RunProjection>(props.run);
+let runSummarySeq = 0;
+
 // Lista de resultados local para permitir atualizações instantâneas de revisão sem perder totais
 const localResults = ref<ResultProjection[]>(props.results.items);
 const selectedResultId = ref<string | null>(
@@ -110,29 +114,59 @@ function goToPage(pageNumber: number) {
   );
 }
 
-// Atualização de revisão persistida com sucesso
-function handleReviewSaved(updatedResult: ResultProjection) {
+async function refreshRunSummary() {
+  const seq = ++runSummarySeq;
+  try {
+    const data = await apiFetch<{
+      conference: ConferenceProjection;
+      run: RunProjection;
+      results: PageOfResults;
+      filters: unknown;
+    }>(`/execucoes/${props.run.id}`);
+
+    // Protege respostas antigas por sequência
+    if (seq === runSummarySeq && data?.run) {
+      currentRun.value = data.run;
+    }
+  } catch {
+    // Falha silenciosa ou reconexão
+  }
+}
+
+// Atualização de revisão persistida com sucesso: atualiza item local e recarrega resumo da execução
+async function handleReviewSaved(updatedResult: ResultProjection) {
   const index = localResults.value.findIndex((r) => r.id === updatedResult.id);
   if (index !== -1) {
     localResults.value[index] = updatedResult;
   }
+  await refreshRunSummary();
 }
 
 // Salva e avança para a próxima pendente
 function handleSaveAndNext(updatedResult: ResultProjection) {
+  const currentId = selectedResultId.value;
   handleReviewSaved(updatedResult);
-  if (nextPendingIndex.value !== -1) {
+
+  // Se o usuário já selecionou outro resultado enquanto o request anterior concluía,
+  // não altera a seleção do usuário
+  if (currentId === updatedResult.id && nextPendingIndex.value !== -1) {
     selectedResultId.value = localResults.value[nextPendingIndex.value].id;
   }
 }
 
+// Recarrega o resultado isolado selecionado via GET /resultados/:id preservando a seleção e nota
 async function handleReloadResult() {
   if (!selectedResultId.value) return;
   try {
-    const updatedPage = await apiFetch<PageOfResults>(
-      `/execucoes/${props.run.id}/resultados?page=${props.results.page}&pageSize=${props.results.pageSize}`
+    const updatedResult = await apiFetch<ResultProjection>(
+      `/resultados/${selectedResultId.value}`
     );
-    localResults.value = updatedPage.items;
+    if (updatedResult?.id) {
+      const index = localResults.value.findIndex((r) => r.id === updatedResult.id);
+      if (index !== -1) {
+        localResults.value[index] = updatedResult;
+      }
+    }
   } catch {
     // Falha silenciosa ou reconexão
   }
@@ -160,7 +194,7 @@ async function handleReloadResult() {
 
         <div class="header-actions">
           <a
-            :href="`/execucoes/${run.id}/exportar`"
+            :href="`/execucoes/${currentRun.id}/exportar`"
             class="btn btn-secondary"
             download
           >
@@ -174,25 +208,25 @@ async function handleReloadResult() {
         <div class="summary-grid">
           <div class="summary-card">
             <span class="summary-label">Pedidos faturados (bruto)</span>
-            <span class="summary-val tabular-nums">{{ formatMoney(run.summary.orderGross) }}</span>
-            <span class="summary-sub tabular-nums">{{ (run.summary.counts.matched || 0) + (run.summary.counts.amountMismatch || 0) + (run.summary.counts.missingPayout || 0) }} registros</span>
+            <span class="summary-val tabular-nums">{{ formatMoney(currentRun.summary.orderGross) }}</span>
+            <span class="summary-sub tabular-nums">{{ (currentRun.summary.counts.matched || 0) + (currentRun.summary.counts.amountMismatch || 0) + (currentRun.summary.counts.missingPayout || 0) }} registros</span>
           </div>
 
           <div class="summary-card">
             <span class="summary-label">Repasses informados (bruto)</span>
-            <span class="summary-val tabular-nums">{{ formatMoney(run.summary.payoutGross) }}</span>
-            <span class="summary-sub tabular-nums">{{ (run.summary.counts.matched || 0) + (run.summary.counts.amountMismatch || 0) + (run.summary.counts.missingOrder || 0) }} registros</span>
+            <span class="summary-val tabular-nums">{{ formatMoney(currentRun.summary.payoutGross) }}</span>
+            <span class="summary-sub tabular-nums">{{ (currentRun.summary.counts.matched || 0) + (currentRun.summary.counts.amountMismatch || 0) + (currentRun.summary.counts.missingOrder || 0) }} registros</span>
           </div>
 
           <div class="summary-card">
             <span class="summary-label">Tarifas intermediador</span>
-            <span class="summary-val tabular-nums text-muted">{{ formatMoney(run.summary.fees) }}</span>
+            <span class="summary-val tabular-nums text-muted">{{ formatMoney(currentRun.summary.fees) }}</span>
             <span class="summary-sub">Retenção de intermediação</span>
           </div>
 
           <div class="summary-card">
             <span class="summary-label">Valor líquido apurado</span>
-            <span class="summary-val tabular-nums font-semibold">{{ formatMoney(run.summary.net) }}</span>
+            <span class="summary-val tabular-nums font-semibold">{{ formatMoney(currentRun.summary.net) }}</span>
             <span class="summary-sub">Depósito esperado</span>
           </div>
         </div>
@@ -200,28 +234,28 @@ async function handleReloadResult() {
         <div class="divergence-strip">
           <div class="strip-item">
             <span class="strip-label">Correspondências exatas:</span>
-            <strong class="tabular-nums text-matched">{{ run.summary.counts.matched || 0 }}</strong>
+            <strong class="tabular-nums text-matched">{{ currentRun.summary.counts.matched || 0 }}</strong>
           </div>
           <div class="strip-sep">·</div>
           <div class="strip-item">
             <span class="strip-label">Divergências de valor:</span>
-            <strong class="tabular-nums text-copper">{{ run.summary.counts.amountMismatch || 0 }}</strong>
+            <strong class="tabular-nums text-copper">{{ currentRun.summary.counts.amountMismatch || 0 }}</strong>
           </div>
           <div class="strip-sep">·</div>
           <div class="strip-item">
             <span class="strip-label">Repasses ausentes:</span>
-            <strong class="tabular-nums text-copper">{{ run.summary.counts.missingPayout || 0 }}</strong>
+            <strong class="tabular-nums text-copper">{{ currentRun.summary.counts.missingPayout || 0 }}</strong>
           </div>
           <div class="strip-sep">·</div>
           <div class="strip-item">
             <span class="strip-label">Pedidos ausentes:</span>
-            <strong class="tabular-nums text-copper">{{ run.summary.counts.missingOrder || 0 }}</strong>
+            <strong class="tabular-nums text-copper">{{ currentRun.summary.counts.missingOrder || 0 }}</strong>
           </div>
           <div class="strip-sep">·</div>
           <div class="strip-item">
             <span class="strip-label">Auditoria:</span>
             <span class="tabular-nums font-semibold">
-              {{ run.summary.reviewed }} de {{ run.summary.divergences }} divergências revisadas
+              {{ currentRun.summary.reviewed }} de {{ currentRun.summary.divergences }} divergências revisadas
             </span>
           </div>
         </div>
@@ -390,6 +424,7 @@ async function handleReloadResult() {
 
             <!-- Painel de Revisão e Auditoria -->
             <ReviewPanel
+              :key="currentSelectedResult.id"
               :result="currentSelectedResult"
               :expected-version="currentSelectedResult.version"
               :has-next-pending="hasNextPending"
